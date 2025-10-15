@@ -5977,19 +5977,19 @@ class bt_signaling(object):
     def bedr_rx_ci(self, chan_list=[0,38,78], rate_list=['DH1'], cable_loss=4.6,rx_level=-60, tx_power=10, packet_num=2000,  csv_save=True):
         step_pwr=5
         self.dict_pwr_inter_freqoffset = {
-            0: range(-850, -400, step_pwr),
+            0: range(-800, -400, step_pwr),
             1: range(-650, -100, step_pwr),
             2: range(-500, 0, step_pwr),
-            3: range(-500, 0, step_pwr),
-            4: range(-500, 0, step_pwr),
+            3: range(-400, 0, step_pwr),
+            4: range(-400, 0, step_pwr),
             -1: range(-650, -100, step_pwr),
             -2: range(-600, 0, step_pwr),
-            -3: range(-500, 0, step_pwr),
-            -4: range(-500, 0, step_pwr),
-            -5: range(-500, 0, step_pwr),
-            -6: range(-500, 0, step_pwr),
-            -7: range(-500, 0, step_pwr),
-            -8: range(-500, 0, step_pwr)
+            -3: range(-400, 0, step_pwr),
+            -4: range(-400, 0, step_pwr),
+            -5: range(-400, 0, step_pwr),
+            -6: range(-400, 0, step_pwr),
+            -7: range(-400, 0, step_pwr),
+            -8: range(-400, 0, step_pwr)
             }
 
         if csv_save:

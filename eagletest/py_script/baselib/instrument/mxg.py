@@ -112,12 +112,12 @@ class MXG(object):
 	@log()
 	def arb_waveform(self, rate='1M_DH1'):
 		self.arbfile_dic = {'1M_DH1':'BR_1M_DB61_00001111.WFM',
-							'DH1_PN15': 'BR_DH1_PN15_2us.WFM',
-							'DH5_PN15': 'BR_DH5_PN15_2us.WFM',
+							'DH1_PN15': 'BR_DH1_PN15_2US',
+							'DH5_PN15': 'BR_DH5_PN15_2US',
 							'2M_DH1': 'EDR_2M_DB61_00001111.WFM',
-							'2_DH1_PN15': 'EDR_2M_AF_DH1_PN15.WFM',
+							'2_DH1_PN15': 'EDR_2DH1_PN15_INTER',
 							'3M_DH1': 'EDR_3M_DB61_00001111.WFM',
-							'3_DH1_PN15': 'EDR_3M_AF_DH1_PN15.WFM',
+							'3_DH1_PN15': 'EDR_3DH1_PN15_INTER',
 							'LE1M_PN15': 'LE_1M_PN15_INTER',
 							'LE500K_PN15': 'LE_1M_PN15_INTER',
 							'LE125K_PN15': 'LE_1M_PN15_INTER',
