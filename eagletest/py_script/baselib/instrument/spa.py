@@ -441,7 +441,7 @@ class Agilent(object):
         return True;
 ##
     def set_rb_HZ(self,rb):
-        self.device.write(':SENSE:BAND:RES %dHZ;'%rb);
+        self.device.write(':SENSE:BAND:RES %fHZ;'%rb);
         return True;
 
     def get_rb(self): #unit is kHz
@@ -449,7 +449,7 @@ class Agilent(object):
         return float(rb)/1000.0;
 ##
     def set_vb(self,vb):
-        self.device.write(':SENSE:BAND:VIDeo %dHZ;'%(vb*1000));
+        self.device.write(':SENSE:BAND:VIDeo %fHZ;'%(vb*1000));
         return True;
 
     def set_vb_HZ(self, vb):

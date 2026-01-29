@@ -1072,12 +1072,12 @@ class bt_test(object):
             return False
         for i in range(3):
             if self.chipv == "epm9062":
-                res = self.comport.req_com("cli_bttx ch=%d len=%d pay=%d type=%d" %(chan, len, ptype, rate), wr_end='\r\n', timeout=5)
+                res = self.comport.req_com("cli_bttx ch=%d len=%d pay=%d type=%d ltaddr=1 uap=0x00 lap=0x123456 pkt_num=0" %(chan, len, ptype, rate), wr_end='\r\n', timeout=5)
             else:
                 res = self.comport.req_com("bttx ch=%d len=%d pay=%d type=%d" %(chan, len, ptype, rate), wr_end='\r\n', timeout=5)
             # res = self.comport.req_com("bttx ch=%d len=%d pay=%d type=%d" %(chan, len, ptype, rate), wr_end='\r\n', timeout=5)
             logdebug(res)
-            if res.find("bttx ch={} len={} pay={} type=".format(chan, len, ptype)) != -1:
+            if res.find("bttx ch={} len={} pay={} type=".format(chan, len, ptype)) != -1 or res.find("bttx pkt_num:") != -1:
                 logdebug('bt tx ok')
                 break
             i = i+1
@@ -1139,9 +1139,12 @@ class bt_test(object):
         ##chip.mem_ts.wr(BT_RF_BASE + 0x00c,0x103e0249)  	##rf_ctrl_clk_manual
         self.mem_ts.wrm(self.xo_reg1_addr, 23, 22, 3)  ##rf_aon_xo_en_clk_adcdac_dig & rf_aon_xo_en_clk_ana_dig
         self.mem_ts.wrm(self.xo_reg1_addr, 20, 20, 1)  ##rf_aon_xo_en_clk_ref_dig
+        chip_vsn = self.mem_ts.rdm(0xa0000104,0,0)
+        if chip_vsn == 0:
+            self.mem_ts.wrm(BT_RF_BASE + 0x064, 21, 21, 0)
         ##IQ MODE
         if tp_mode == 0:
-            self.mem_ts.wrm(BT_RF_BASE + 0x020, 25, 24, 0)
+            self.mem_ts.wrm(BT_RF_BASE + 0x020, 25, 24, 3)
             self.mem_ts.wrm(BT_RF_BASE + 0x0e8, 26, 26, 1)  ##txdcoc sw mode
             self.mem_ts.wrm(BT_RF_BASE + 0x0e8, 25, 18, dac_gain)  ##Manual TX DAC value for q-path gain index 7
             self.mem_ts.wrm(BT_RF_BASE + 0x0e8, 17, 10, dac_gain)  ##Manual TX DAC value for i-path gain index 7
@@ -1165,6 +1168,8 @@ class bt_test(object):
         self.mem_ts.wrm(BT_RF_BASE + 0x064, 12, 12, 0)  ##Frequency value manual enable
         self.mem_ts.wr(BT_CORE_BASE + 0x014, 0x0)  ##manual tx off
         # self.mem_ts.wrm(BT_CORE_BASE + 0x044, 10, 0, 0x0)
+        self.mem_ts.wrm(BT_RF_BASE + 0x004, 17, 17, 0)
+        self.mem_ts.wrm(BT_RF_BASE + 0x00c, 17, 17, 0)
 
 
 
@@ -4396,53 +4401,56 @@ class bt_test(object):
         txg.output_state(0, 0)
         tester.srx.gen_switch('OFF')
 
-    def test232_agc_vs_gainindex(self, channel_list=[0], rf_cableloss=7):
-        title = 'mode,channel,signal_pwr(dbm),agc_gain_idx\n'
+    def test232_agc_vs_gainindex(self, channel_list=[0], rf_cableloss=7, agc_sat_pow_list=[330]):
+        title = 'mode,channel,agc_sat_pow,signal_pwr(dbm),agc_gain_idx\n'
         fname = get_filename('ts_bt_test/','test232_agc_vs_gainindex_{}'.format(self.board_name))
         fw1 = csvreport(fname,title)
         txg = mxg.MXG()
-        txg.arb_waveform(rate='LE_1M')
+        txg.arb_waveform(rate='LE1M')
         txg.arb_state(1)
         txg.trriger_para_set(type='CONTinuous', count=1000)
         txg.output_state(1, 1)
         for channel in channel_list:
-            self.cmdstop(0)
-            self.cmdstop(1)
-            self.LE_RX(chan=channel, phy=1, mod=0, countMode=0)
-            if self.jlink_en == 1:
-            #     self.jlink.wrm(BT_RF_BASE + 0x0b0, 25, 22, 0x5)     ##agc_t_pkd_sat_samp
-            #     self.jlink.wrm(BT_RF_BASE + 0x0b0, 21, 18, 0x0)     ##agc_t_pkd_sat_srch
-            #     self.jlink.wrm(BT_RF_BASE + 0x0a0, 31, 26, 0xa)     ##agc_t_lna_stl
-            #     self.jlink.wrm(BT_RF_BASE + 0x0a0, 12, 7, 0xa)      ##agc_t_gain_stl
-            #     self.jlink.wrm(BT_RF_BASE + 0x028, 25, 19, 0x38)    ##pkd_ref
-            #     self.jlink.wrm(BT_RF_BASE + 0x028, 16, 16, 0x1)     ##pkd_lp
-            #     self.jlink.wrm(BT_RF_BASE + 0x028, 30, 28, 0x0)     ##pkd_dac_ibc
-            #     self.jlink.wrm(BT_RF_BASE + 0x020, 20, 20, 0x0)     ##cbpf2 disable
-                self.jlink.wrm(BT_RF_BASE + 0x0a8,11,2,500)         ##agc_sat_pow
-            else:
-            #     self.mem_ts.wrm(BT_RF_BASE + 0x0b0, 25, 22, 0x5)     ##agc_t_pkd_sat_samp
-            #     self.mem_ts.wrm(BT_RF_BASE + 0x0b0, 21, 18, 0x0)     ##agc_t_pkd_sat_srch
-            #     self.mem_ts.wrm(BT_RF_BASE + 0x0a0, 31, 26, 0xa)     ##agc_t_lna_stl
-            #     self.mem_ts.wrm(BT_RF_BASE + 0x0a0, 12, 7, 0xa)      ##agc_t_gain_stl
-            #     self.mem_ts.wrm(BT_RF_BASE + 0x028, 25, 19, 0x38)   ##pkd_ref
-            #     self.mem_ts.wrm(BT_RF_BASE + 0x028, 16, 16, 0x1)  ##pkd_lp
-            #     self.mem_ts.wrm(BT_RF_BASE + 0x028, 30, 28, 0x0)  ##pkd_dac_ibc
-            #     self.mem_ts.wrm(BT_RF_BASE + 0x020, 20, 20, 0x0)  ##cbpf2 disable
-                self.mem_ts.wrm(BT_RF_BASE + 0x0a8, 11, 2, 500)  ##agc_sat_pow
-            txg.para_set(freq=2402 + 2*channel, power=-67)
-            for signal_pwr in range(-97,10):
-                txg.set_power(signal_pwr + rf_cableloss)
-                gain_index_list = []
-                for i in range(10):
-                    time.sleep(0.5)
-                    if self.jlink_en == 1:
-                        gain_index = self.jlink.rdm(BT_RF_BASE + 0x0dc, 11, 8)
-                    else:
-                        gain_index = self.mem_ts.rdm(BT_RF_BASE + 0x0dc, 11, 8)
-                    # gain_index = self.jlink.rdm(BT_RF_BASE + 0x0dc, 11, 8)
-                    logdebug('gainindex:{}'.format(gain_index))
-                    gain_index_list.append(gain_index)
-                fw1.write_data(['LE1M',channel,signal_pwr,gain_index_list])
+
+            txg.para_set(freq=2402 + 2 * channel, power=-67)
+            for agc_sat_pow in agc_sat_pow_list:
+                self.cmdstop(0)
+                # self.cmdstop(1)
+                self.LE_RX(chan=channel, phy=1, mod=0, countMode=0)
+                if self.jlink_en == 1:
+                #     self.jlink.wrm(BT_RF_BASE + 0x0b0, 25, 22, 0x5)     ##agc_t_pkd_sat_samp
+                #     self.jlink.wrm(BT_RF_BASE + 0x0b0, 21, 18, 0x0)     ##agc_t_pkd_sat_srch
+                #     self.jlink.wrm(BT_RF_BASE + 0x0a0, 31, 26, 0xa)     ##agc_t_lna_stl
+                #     self.jlink.wrm(BT_RF_BASE + 0x0a0, 12, 7, 0xa)      ##agc_t_gain_stl
+                #     self.jlink.wrm(BT_RF_BASE + 0x028, 25, 19, 0x38)    ##pkd_ref
+                #     self.jlink.wrm(BT_RF_BASE + 0x028, 16, 16, 0x1)     ##pkd_lp
+                #     self.jlink.wrm(BT_RF_BASE + 0x028, 30, 28, 0x0)     ##pkd_dac_ibc
+                #     self.jlink.wrm(BT_RF_BASE + 0x020, 20, 20, 0x0)     ##cbpf2 disable
+                    self.jlink.wrm(BT_RF_BASE + 0x0a8,11,2,agc_sat_pow)         ##agc_sat_pow
+                else:
+                #     self.mem_ts.wrm(BT_RF_BASE + 0x0b0, 25, 22, 0x5)     ##agc_t_pkd_sat_samp
+                #     self.mem_ts.wrm(BT_RF_BASE + 0x0b0, 21, 18, 0x0)     ##agc_t_pkd_sat_srch
+                #     self.mem_ts.wrm(BT_RF_BASE + 0x0a0, 31, 26, 0xa)     ##agc_t_lna_stl
+                #     self.mem_ts.wrm(BT_RF_BASE + 0x0a0, 12, 7, 0xa)      ##agc_t_gain_stl
+                #     self.mem_ts.wrm(BT_RF_BASE + 0x028, 25, 19, 0x38)   ##pkd_ref
+                #     self.mem_ts.wrm(BT_RF_BASE + 0x028, 16, 16, 0x1)  ##pkd_lp
+                #     self.mem_ts.wrm(BT_RF_BASE + 0x028, 30, 28, 0x0)  ##pkd_dac_ibc
+                #     self.mem_ts.wrm(BT_RF_BASE + 0x020, 20, 20, 0x0)  ##cbpf2 disable
+                    self.mem_ts.wrm(BT_RF_BASE + 0x0a8, 11, 2, agc_sat_pow)  ##agc_sat_pow
+
+                for signal_pwr in range(-90,-50):
+                    txg.set_power(signal_pwr + rf_cableloss)
+                    gain_index_list = []
+                    for i in range(4):
+                        time.sleep(0.5)
+                        if self.jlink_en == 1:
+                            gain_index = self.jlink.rdm(BT_RF_BASE + 0x0dc, 11, 8)
+                        else:
+                            gain_index = self.mem_ts.rdm(BT_RF_BASE + 0x0dc, 11, 8)
+                        # gain_index = self.jlink.rdm(BT_RF_BASE + 0x0dc, 11, 8)
+                        logdebug('gainindex:{}'.format(gain_index))
+                        gain_index_list.append(gain_index)
+                    fw1.write_data(['LE1M',channel,agc_sat_pow,signal_pwr,gain_index_list])
 
 
     def xo_range_scan(self, test_freq=2402):
@@ -4464,6 +4472,97 @@ class bt_test(object):
                     loginfo('xo_ldo_trim:{}  xo_ctune:{}  xo_cfix:{}  freq:{}'.format(xo_ldo_trim,xo_ctune,xo_cfix,freq))
                     fw1.write_data([xo_ldo_trim,xo_ctune,xo_cfix,freq])
         self.tx_carrier_stop(0)
+    def xo_harmonics_test(self,cable_loss=0.6):
+        title = 'xo_clksel_dig=24M\nxo_ldo_trim,xo_ibit,item,2424MHz_harmonics(dbm),2448MHz_harmonics(dbm),2472MHz_harmonics(dbm),freq_l,freq_m,freq_h\n'
+        fname = get_filename('ts_bt_test/','xo_harmonics_test_{}'.format(self.board_name))
+        fw1 = csvreport(fname,title)
+        spa = Agilent()
+        spa.set_param(2424,1,0.1,0.3)
+        spa.set_reflvl(-30)
+        for xo_ldo_trim in range(4):
+            for xo_ibit in range(8):
+                self.mem_ts.wrm(self.xo_reg1_addr, 5, 4, xo_ldo_trim)
+                self.mem_ts.wrm(self.xo_reg1_addr, 10, 7, xo_ibit)
+                for item in ['pwrup init，rxon','close clk_bb','clsoe adc','close clk_bb and adc']:
+                    if item == 'pwrup init，rxon':
+                        self.mem_ts.wrm(BT_CORE_BASE + 0x014, 3, 0, 3)  #rxon
+                    elif item == 'close clk_bb':
+                        self.mem_ts.wrm(self.xo_reg1_addr, 23, 23, 0)
+                    elif item == 'clsoe adc':
+                        self.mem_ts.wrm(self.xo_reg1_addr, 23, 23, 1)
+                        self.mem_ts.wrm(BT_RF_BASE + 0x004, 15, 15, 1)
+                    elif item == 'close clk_bb and adc':
+                        self.mem_ts.wrm(self.xo_reg1_addr, 23, 23, 0)
+                        self.mem_ts.wrm(BT_RF_BASE + 0x004, 15, 15, 1)
+                    spa.set_cfreq(2424)
+                    res = spa.pk_search_timesleep(timesleep=1)
+                    harmonics_2424 =res[0][1] + cable_loss
+                    freq_l = res[0][0]
+
+                    spa.set_cfreq(2448)
+                    res = spa.pk_search_timesleep(timesleep=1)
+                    harmonics_2448 =res[0][1] + cable_loss
+                    freq_m = res[0][0]
+
+                    spa.set_cfreq(2472)
+                    res = spa.pk_search_timesleep(timesleep=1)
+                    harmonics_2472 =res[0][1] + cable_loss
+                    freq_h = res[0][0]
+
+                    loginfo('{};{};{};{};{};{}'.format(xo_ldo_trim, xo_ibit, item, harmonics_2424,harmonics_2448,harmonics_2472))
+
+                    fw1.write_data([xo_ldo_trim, xo_ibit, item, harmonics_2424,harmonics_2448,harmonics_2472,freq_l,freq_m,freq_h])
+                self.mem_ts.wrm(BT_CORE_BASE + 0x014, 3, 0, 0)  # rxon
+                self.mem_ts.wrm(self.xo_reg1_addr, 23, 23, 1)
+                self.mem_ts.wrm(BT_RF_BASE + 0x004, 15, 15, 0)
+
+        fw1.write_string('\nxo_clksel_dig=48M\nxo_ldo_trim,xo_ibit,item,2424MHz_harmonics(dbm),2448MHz_harmonics(dbm),2472MHz_harmonics(dbm)\n')
+        self.mem_ts.wrm(self.xo_reg1_addr, 31, 31, 1)
+        self.mem_ts.wrm(self.xo_reg_addr, 10, 10, 1)
+        self.mem_ts.wrm(self.xo_reg_addr, 12, 11, 1)
+        self.mem_ts.wrm(BT_RF_BASE + 0x034, 29, 29, 0)
+        for xo_ldo_trim in range(4):
+            for xo_ibit in range(8):
+                self.mem_ts.wrm(self.xo_reg1_addr, 5, 4, xo_ldo_trim)
+                self.mem_ts.wrm(self.xo_reg1_addr, 10, 7, xo_ibit)
+                for item in ['pwrup init，rxon','close clk_bb','clsoe adc','close clk_bb and adc']:
+                    if item == 'pwrup init，rxon':
+                        self.mem_ts.wrm(BT_CORE_BASE + 0x014, 3, 0, 3)  #rxon
+                    elif item == 'close clk_bb':
+                        self.mem_ts.wrm(self.xo_reg1_addr, 23, 23, 0)
+                    elif item == 'clsoe adc':
+                        self.mem_ts.wrm(self.xo_reg1_addr, 23, 23, 1)
+                        self.mem_ts.wrm(BT_RF_BASE + 0x004, 15, 15, 1)
+                    elif item == 'close clk_bb and adc':
+                        self.mem_ts.wrm(self.xo_reg1_addr, 23, 23, 0)
+                        self.mem_ts.wrm(BT_RF_BASE + 0x004, 15, 15, 1)
+                    spa.set_cfreq(2424)
+                    res = spa.pk_search_timesleep(timesleep=1)
+                    harmonics_2424 =res[0][1] + cable_loss
+                    freq_l = res[0][0]
+
+                    spa.set_cfreq(2448)
+                    res = spa.pk_search_timesleep(timesleep=1)
+                    harmonics_2448 =res[0][1] + cable_loss
+                    freq_m = res[0][0]
+
+                    spa.set_cfreq(2472)
+                    res = spa.pk_search_timesleep(timesleep=1)
+                    harmonics_2472 =res[0][1] + cable_loss
+                    freq_h = res[0][0]
+
+                    loginfo('{};{};{};{};{};{}'.format(xo_ldo_trim, xo_ibit, item, harmonics_2424,harmonics_2448,harmonics_2472))
+
+                    fw1.write_data([xo_ldo_trim, xo_ibit, item, harmonics_2424,harmonics_2448,harmonics_2472,freq_l,freq_m,freq_h])
+                self.mem_ts.wrm(BT_CORE_BASE + 0x014, 3, 0, 0)  # rxon
+                self.mem_ts.wrm(self.xo_reg1_addr, 23, 23, 1)
+                self.mem_ts.wrm(BT_RF_BASE + 0x004, 15, 15, 0)
+
+        # self.mem_ts.wrm(self.xo_reg_addr, 10, 10, 0)
+        # self.mem_ts.wrm(self.xo_reg1_addr, 31, 31, 0)
+        # self.mem_ts.wrm(self.xo_reg_addr, 12, 11, 1)
+        # self.mem_ts.wrm(BT_RF_BASE + 0x034, 29, 29, 1)
+
     def le_rx_sniff(self, chan=0, rxpwr=-60):
         import matplotlib.pyplot as plt
         import numpy as np
@@ -4498,6 +4597,73 @@ class bt_test(object):
             t_list.append(t)
             plt.plot(t_list,per_list, '-r')
             plt.pause(0.01)
+
+    def modem_rssi_get(self, freq=2402, cable_loss=10, name_str=''):
+        title = 'freq(MHz),instrument_tx_level(dBm),rssi_pre,rssi_post,agc_gain_index,rssi_pre_dbm,rssi_post_dbm\n'
+        fname = get_filename('ts_bt_test/','modem_rssi_get_{}'.format(name_str))
+        fw1 = csvreport(fname,title)
+        tester_signal = mxg.MXG('N5182B', 1)
+        tester_signal.output_state(1, 0)
+        tester_signal.para_set(freq=freq, power=-67 + cable_loss)
+        time.sleep(1)
+        self.mem_ts.wrm(BT_RF_BASE + 0x064, 12, 12, 1)  ##Frequency value manual enable
+        self.mem_ts.wrm(BT_RF_BASE + 0x064, 11, 0, freq)
+
+        for rxpwr in range(-110,10):
+            tester_signal.set_power(level=rxpwr + cable_loss)
+            self.mem_ts.wrm(BT_CORE_BASE + 0x040, 15, 15, 0x1)
+            self.mem_ts.wrm(BT_CORE_BASE + 0x044, 9, 9, 0x1)
+            self.mem_ts.wrm(BT_CORE_BASE + 0x014, 3, 0, 0x3)
+            rssi_pre = self.mem_ts.rdm(BT_MODEM_BASE + 0x014, 9, 0)
+            rssi_pre_dbm = (rssi_pre >> 3) - 113
+            rssi_post = self.mem_ts.rdm(BT_MODEM_BASE + 0x014, 25, 16)
+            rssi_post_dbm = (rssi_post >> 3) - 113
+            agc_gain_index = self.mem_ts.rdm(BT_RF_BASE + 0x0dc, 11, 8)
+            loginfo('rxpwr:{}   rssi_pre:{}  rssi_post:{}  agc_gain_index:{}'.format(rxpwr,rssi_pre,rssi_post,agc_gain_index))
+            fw1.write_data([freq,rxpwr,rssi_pre,rssi_post,agc_gain_index,rssi_pre_dbm,rssi_post_dbm])
+            self.mem_ts.wrm(BT_CORE_BASE + 0x014, 3, 0, 0x0)
+            self.mem_ts.wrm(BT_CORE_BASE + 0x040, 15, 15, 0x0)
+            self.mem_ts.wrm(BT_CORE_BASE + 0x044, 9, 9, 0x0)
+
+    def vco_cap_scan(self,name_str=''):
+        title = 'vco_cap_value,freq(MHz)\n'
+        fname = get_filename('ts_bt_test/','vco_cap_scan_{}'.format(name_str))
+        fw1 = csvreport(fname,title)
+        spa = Agilent()
+        spa.set_param(2400,800,1000,3000)
+        spa.set_reflvl(10)
+        self.tx_carrier(freq=2408, dac_gain=0xff, pa_gain=63, tp_mode=0)
+        self.mem_ts.wrm(BT_RF_BASE + 0x078, 19, 19, 1)
+        self.mem_ts.wrm(BT_RF_BASE + 0x000, 5, 5, 1)
+        self.mem_ts.wrm(BT_RF_BASE + 0x004, 6, 6, 1)
+        for vco_cap_value in range(0,0x7f+1):
+            self.mem_ts.wrm(BT_RF_BASE + 0x078, 26, 20, vco_cap_value)
+            res = spa.pk_search_avg_timesleep(timesleep=1.5)
+            pwr = (res[0][1])
+            freq_s = (res[0][0])
+            loginfo('pwr:   {}  freq:   {}'.format(pwr,freq_s))
+            fw1.write_data([vco_cap_value,freq_s])
+
+    def vco_cap_rd(self,name_str=''):
+        title = 'freq(MHz),freq_real(MHz),ro_vco_sca\n'
+        fname = get_filename('ts_bt_test/','vco_cap_rd_{}'.format(name_str))
+        fw1 = csvreport(fname,title)
+        spa = Agilent()
+        spa.set_param(2400,100,100,300)
+        spa.set_reflvl(20)
+        self.tx_carrier(freq=2408, dac_gain=0xff, pa_gain=63, tp_mode=0)
+        for freq in range(2400,2500):
+            self.mem_ts.wr(BT_CORE_BASE + 0x014, 0x0)  ##manual tx off
+            self.mem_ts.wrm(BT_RF_BASE + 0x064, 11, 0, freq)  ##Manual value of frequency (unit: MHz)
+            self.mem_ts.wr(BT_CORE_BASE + 0x014, 0xe)  ##manual tx on
+            spa.set_cfreq(freq)
+            vco_cap_sca = self.mem_ts.rdm(BT_RF_BASE + 0x06c, 24, 18)
+            res = spa.pk_search_timesleep(timesleep=1.5)
+            pwr = (res[0][1])
+            freq_real = (res[0][0])
+            loginfo('pwr:   {}  freq:   {}'.format(pwr,freq_real))
+            fw1.write_data([freq, freq_real, vco_cap_sca])
+
 
     def test232_rssi_print(self):
         self.comport.ser.flushInput()
@@ -5331,7 +5497,7 @@ class bt_signaling(object):
         if csv_save:
             title = 'channel,type,nominal_pow(dBm),peak_pow(dBm),leakage_pow(dBm),freq_accuracy(KHz),freq_drift(KHz),drift_rate(Hz/50us),'
             title = title + 'delta_f1_avg(KHz),delta_f1_min(KHz),delta_f1_max(KHz),delta_f2_avg(KHz),delta_f2_min(KHz),delta_f2_max(KHz),mod_ratio,delta_f1_99(KHz),delta_f2_99(KHz),'
-            title = title + 'acp_list_21ch\n'
+            title = title + 'no_of_except,acp_list_21ch\n'
             fname = get_filename('ts_bt_test/','test_le_tx_{}'.format(self.board_name))
             fw1=csvreport(fname,title)
         if report_save:
@@ -5362,6 +5528,7 @@ class bt_signaling(object):
                     u'TP/TRM-LE/CA/BV-03-C - In-Band Emissions -   8',
                     u'TP/TRM-LE/CA/BV-03-C - In-Band Emissions -   9',
                     u'TP/TRM-LE/CA/BV-03-C - In-Band Emissions -   10',
+                    'no_of_except',
                     u'TP/TRM-LE/CA/BV-05-C - Modulation Characteristics - Fre Accuracy',
                     u'- Delta F1 Avg',
                     u' - Delta F1 Min',
@@ -5417,7 +5584,7 @@ class bt_signaling(object):
                 # logdebug('{}'.format(res))
 
                 if mode == 'LRANge':
-                    self.csp.config_connect_le_packet_pattern(rate=_rate,pattern='PRBS9')
+                    self.csp.config_connect_le_packet_pattern(rate=_rate,pattern='ALL1')
                     res1 = self.csp.get_power_measure_res(rate=mode)
                     logdebug('{}'.format(res1))
 
@@ -5477,7 +5644,7 @@ class bt_signaling(object):
 
                     self.csp.config_connect_le_packet_pattern(rate=_rate,pattern='PRBS9')
                     res1 = self.csp.get_power_measure_res(rate=mode)
-                    res2 = self.csp.get_acp_res()
+                    [_res2,res2] = self.csp.get_acp_res(mode=mode)
                     logdebug('{}'.format(res1))
                     logdebug('{}'.format(res2))
 
@@ -5485,6 +5652,7 @@ class bt_signaling(object):
                     peak_pow = float(res1[3])
                     leakage_pow = float(res1[4])
                     peak_avg_pwr = float(res1[5])
+                    no_of_except = eval(_res2[2])
                     acp_list = [float(i) for i in res2[1:]]
                     acp_center = len(acp_list)/2
                     acp_max_pwr = acp_list[acp_center]
@@ -5512,7 +5680,7 @@ class bt_signaling(object):
                     loginfo("nominal power: {} dBm      peak power: {} dBm      leakage power: {} dBm ".format(nominal_pow, peak_pow, leakage_pow))
                     loginfo("freq accuracy: {} Hz     freq drift: {} Hz     drift rate: {} Hz".format(freq_accuracy, freq_drift, drift_rate))
                     loginfo("delta f1 avg: {}  Hz     delta f1 min: {} Hz      delta f1 max: {} Hz".format(delta_f1_avg, delta_f1_min, delta_f1_max))
-
+                    loginfo('no_of_except:{}'.format(no_of_except))
                 if fig_en != 0:
                     plt.ion()
                     x = [2402+chan*2+xi for xi in range(-10, 11, 1)]
@@ -5531,15 +5699,15 @@ class bt_signaling(object):
                 if report_save:
                     df = pd.DataFrame(pd.read_csv(fw2.filename))
                     df_value = [chan,rate,nominal_pow,peak_pow,peak_avg_pwr,leakage_pow,acp_l10,acp_l9,acp_l8,acp_l7,acp_l6,acp_l5,acp_l4,acp_l3,acp_l2,acp_l1,acp_max_pwr,
-                                acp_r1,acp_r2,acp_r3,acp_r4,acp_r5,acp_r6,acp_r7,acp_r8,acp_r9,acp_r10,freq_accuracy,delta_f1_avg,delta_f1_min,delta_f1_max,freq_accuracy,
+                                acp_r1,acp_r2,acp_r3,acp_r4,acp_r5,acp_r6,acp_r7,acp_r8,acp_r9,acp_r10,no_of_except,freq_accuracy,delta_f1_avg,delta_f1_min,delta_f1_max,freq_accuracy,
                                 delta_f2_avg,delta_f2_min,delta_f2_max,delta_f2_99,mod_ratio,freq_accuracy,freq_offset,freq_drift,drift_rate,init_drift,delta_f1_99]
 
                     df['channel_{}_{}'.format(chan,rate)] = df_value
                     df.to_csv(fw2.filename,index=False)
                 if csv_save:
-                    fw1.write_data([chan,rate,nominal_pow,peak_pow,leakage_pow,freq_accuracy,freq_drift,drift_rate,delta_f1_avg,delta_f1_min,delta_f1_max,delta_f2_avg,delta_f2_min,delta_f2_max,mod_ratio,delta_f1_99,delta_f2_99,acp_list])
+                    fw1.write_data([chan,rate,nominal_pow,peak_pow,leakage_pow,freq_accuracy,freq_drift,drift_rate,delta_f1_avg,delta_f1_min,delta_f1_max,delta_f2_avg,delta_f2_min,delta_f2_max,mod_ratio,delta_f1_99,delta_f2_99,no_of_except,acp_list])
                 else:
-                    res_list.append([chan,rate,nominal_pow,peak_pow,leakage_pow,freq_accuracy,freq_drift,drift_rate,delta_f1_avg,delta_f1_min,delta_f1_max,delta_f2_avg,delta_f2_min,delta_f2_max,mod_ratio,delta_f1_99,delta_f2_99,acp_list])
+                    res_list.append([chan,rate,nominal_pow,peak_pow,leakage_pow,freq_accuracy,freq_drift,drift_rate,delta_f1_avg,delta_f1_min,delta_f1_max,delta_f2_avg,delta_f2_min,delta_f2_max,mod_ratio,delta_f1_99,delta_f2_99,no_of_except,acp_list])
 
         return res_list
 
@@ -5550,7 +5718,7 @@ class bt_signaling(object):
         if csv_save :
             title = 'channel,type,nominal_pow(dBm),peak_pow(dBm),leakage_pow(dBm),freq_accuracy(kHz),freq_drift(kHz),drift_rate(Hz/50 μs),'
             title = title + 'delta_f1_avg(kHz),delta_f1_min(kHz),delta_f1_max(kHz),delta_f2_avg(kHz),delta_f2_min(kHz),delta_f2_max(kHz),mod_ratio,delta_f2_99(kHz),'
-            title = title + 'obw(kHz),frange_l(kHz),frange_h(kHz),acp_list_21ch\n'
+            title = title + 'obw(kHz),frange_l(kHz),frange_h(kHz),no_of_except,acp_list_21ch\n'
             fname = get_filename('ts_bt_test/','test_br_tx_{}'.format(self.board_name))
             fw1=csvreport(fname,title)
         if report_save:
@@ -5574,6 +5742,7 @@ class bt_signaling(object):
                     u'- ACP +2 MHz',
                     u'- ACP +3 MHz',
                     u'- ACP + >3 MHz',
+                    'no_of_except',
                     u'Tx/07 - Modulation Characteristics - Delta F1 Avg',
                     u'Tx/07 - Modulation Characteristics - Delta F2 Avg',
                     u'- Delta F2 Max 99%',
@@ -5635,7 +5804,7 @@ class bt_signaling(object):
                 self.csp.config_connect_br_packet_pattern(pattern='PRBS9')  # 设置BR包 payload 数据类型
                 res1 = self.csp.get_power_measure_res()
                 # time.sleep(1)
-                res2 = self.csp.get_acp_res()
+                [_res2,res2] = self.csp.get_acp_res(mode='BR')
                 # time.sleep(1)
                 res3 = self.csp.get_obw_res()
                 # time.sleep(1)
@@ -5646,6 +5815,7 @@ class bt_signaling(object):
                 peak_pow = float(res1[3])
                 leakage_pow = float(res1[4])
                 PacketTiming = float(res1[5])
+                no_of_except = eval(_res2[3])
                 acp_list = [float(i) for i in res2[1:]]
                 # obw = float(res3[6]) / 1000.00
                 # obw = -999
@@ -5678,6 +5848,7 @@ class bt_signaling(object):
                 loginfo("mod ratio: {}".format(mod_ratio))
                 loginfo("delta f2 99.9%: {}  unit: Hz".format(delta_f2_99))
                 loginfo("spectrum 20 dB bandwidth: {}".format(obw))
+                loginfo('no_of_except:  {}'.format(no_of_except))
 
                 if fig_en != 0:
                     plt.ion()
@@ -5697,7 +5868,7 @@ class bt_signaling(object):
                 if report_save:
                     df = pd.DataFrame(pd.read_csv(fw2.filename))
                     df_value = [chan,rate,nominal_pow,peak_pow,leakage_pow,PacketTiming,frange_l,frange_h,obw_l,obw_h,obw,acp_max_pwr,acp_l4,acp_l3,
-                                                           acp_l2,acp_l1,acp_r1,acp_r2,acp_r3,acp_r4,delta_f1_avg,delta_f2_avg,delta_f2_99,mod_ratio,freq_accuracy,freq_drift_DH1,freq_drift_DH5,
+                                                           acp_l2,acp_l1,acp_r1,acp_r2,acp_r3,acp_r4,no_of_except,delta_f1_avg,delta_f2_avg,delta_f2_99,mod_ratio,freq_accuracy,freq_drift_DH1,freq_drift_DH5,
                                                            drift_rate_DH1,drift_rate_DH5,'']
                     print (len(df_value))
                     df['channel_{}_{}'.format(chan,rate)] = df_value
@@ -5706,12 +5877,12 @@ class bt_signaling(object):
                     fw1.write_data(
                         [chan, rate, nominal_pow, peak_pow, leakage_pow, freq_accuracy, freq_drift, drift_rate, delta_f1_avg, delta_f1_min, delta_f1_max, delta_f2_avg,
                          delta_f2_min,
-                         delta_f2_max, mod_ratio, delta_f2_99, obw, acp_list])
+                         delta_f2_max, mod_ratio, delta_f2_99, obw, no_of_except, acp_list])
                 else:
                     res_list.append(
                         [chan, rate, nominal_pow, peak_pow, leakage_pow, freq_accuracy, freq_drift, drift_rate, delta_f1_avg, delta_f1_min, delta_f1_max, delta_f2_avg,
                          delta_f2_min,
-                         delta_f2_max, mod_ratio, delta_f2_99, obw,  acp_list])
+                         delta_f2_max, mod_ratio, delta_f2_99, obw,  no_of_except, acp_list])
         return res_list
 
     def edr_tx_meas(self, chan_list=[0], rate_list=['2_DH1'], rx_level=-50, tx_level=10, csv_save=True, report_save=True, fig_en=0):
@@ -5721,7 +5892,7 @@ class bt_signaling(object):
         if csv_save:
             title = 'rate,channel,nominal_pwr(dBm),peak_pwr(dBm),gfsk_pwr(dBm),dpsk_pwr(dBm),dpsk_gfsk_diff_pwr,guard_period(us),'
             title = title + 'wi(KHz),w0_wi(KHz),w0_max(KHz),DEVM_RMS(%),DEVM_peak(%),DEVM_P99(%),bit_error_rate,packet0error,'
-            title = title + 'PTxRef(dBm),N26ChN1Abs(dBm),N26ChP1Abs(dBm),N26ChN1Rel(dBm),N26ChP1Rel(dBm),acp_list\n'
+            title = title + 'PTxRef(dBm),N26ChN1Abs(dBm),N26ChP1Abs(dBm),N26ChN1Rel(dBm),N26ChP1Rel(dBm),no_of_except,acp_list\n'
             fname = get_filename('ts_bt_test/', 'test_edr_tx_{}'.format(self.board_name))
             fw1 = csvreport(fname, title)
         if report_save:
@@ -5748,7 +5919,8 @@ class bt_signaling(object):
                     u'- ACPower:1,Ptx-26dB',
                     u'- ACPower:+2',
                     u'- ACPower:+3',
-                    u'- ACPower:+- >3',]
+                    u'- ACPower:+- >3',
+                    'no_of_except']
             df = pd.DataFrame(item)
             df.to_csv(fw2.filename, index=False)
         res_list=[]
@@ -5807,6 +5979,7 @@ class bt_signaling(object):
                 N26ChN1Rel = res3[7]
                 N26ChP1Rel = res3[8]
 
+                no_of_except = res3[3]
                 acp_list = res4[1:]
                 acp_center = len(acp_list)/2
                 acp_max_pwr = acp_list[acp_center]
@@ -5826,10 +5999,11 @@ class bt_signaling(object):
                 loginfo("DEVM_RMS: {}       DEVM_peak: {}       DEVM_P99: {}".format(DEVM_RMS, DEVM_peak, DEVM_P99))
                 loginfo("bit_error_rate: {}     packet0error: {}".format(bit_error_rate, packet0error))
                 loginfo("PTxRef: {} N26ChN1Abs: {}  N26ChP1Abs: {}  N26ChN1Rel: {}  N26ChP1Rel:{}".format(PTxRef, N26ChN1Abs, N26ChP1Abs, N26ChN1Rel, N26ChP1Rel))
+                loginfo('no_of_except:{}'.format(no_of_except))
                 if report_save:
                     df = pd.DataFrame(pd.read_csv(fw2.filename))
                     df_value = [chan,rate,peak_pwr,dpsk_pwr,dpsk_gfsk_diff_pwr,nominal_pwr,guard_period,packet_timing,wi,w0_wi,w0_max,DEVM_RMS,DEVM_peak,DEVM_P99,packet0error,
-                                acp_nominal_pwr,acp_l3,acp_l2,N26ChN1Rel,PTxRef,N26ChP1Rel,acp_r2,acp_r3,min([acp_l4,acp_r4])]
+                                acp_nominal_pwr,acp_l3,acp_l2,N26ChN1Rel,PTxRef,N26ChP1Rel,acp_r2,acp_r3,min([acp_l4,acp_r4]),no_of_except]
 
                     df['channel_{}_{}'.format(chan,rate)] = df_value
                     df.to_csv(fw2.filename,index=False)
@@ -5851,9 +6025,9 @@ class bt_signaling(object):
                                                                                                        time.localtime(
                                                                                                            time.time()))))
                         # plt.show()
-                    fw1.write_data([rate,chan,nominal_pwr,peak_pwr,gfsk_pwr,dpsk_pwr,dpsk_gfsk_diff_pwr,guard_period,wi,w0_wi,w0_max,DEVM_RMS,DEVM_peak,DEVM_P99,bit_error_rate,packet0error,PTxRef,N26ChN1Abs,N26ChP1Abs,N26ChN1Rel,N26ChP1Rel,acp_list])
+                    fw1.write_data([rate,chan,nominal_pwr,peak_pwr,gfsk_pwr,dpsk_pwr,dpsk_gfsk_diff_pwr,guard_period,wi,w0_wi,w0_max,DEVM_RMS,DEVM_peak,DEVM_P99,bit_error_rate,packet0error,PTxRef,N26ChN1Abs,N26ChP1Abs,N26ChN1Rel,N26ChP1Rel,no_of_except,acp_list])
                 else:
-                    res_list.append([rate,chan,nominal_pwr,peak_pwr,gfsk_pwr,dpsk_pwr,dpsk_gfsk_diff_pwr,guard_period,wi,w0_wi,w0_max,DEVM_RMS,DEVM_peak,DEVM_P99,bit_error_rate,packet0error,PTxRef,N26ChN1Abs,N26ChP1Abs,N26ChN1Rel,N26ChP1Rel,acp_list])
+                    res_list.append([rate,chan,nominal_pwr,peak_pwr,gfsk_pwr,dpsk_pwr,dpsk_gfsk_diff_pwr,guard_period,wi,w0_wi,w0_max,DEVM_RMS,DEVM_peak,DEVM_P99,bit_error_rate,packet0error,PTxRef,N26ChN1Abs,N26ChP1Abs,N26ChN1Rel,N26ChP1Rel,no_of_except,acp_list])
 
         return res_list
 
@@ -5945,6 +6119,7 @@ class bt_signaling(object):
                 self.csp.ber_meas_state(0)
                 for rxpwr in rxpwr_range:
                     self.csp.config_rx_level(rxpwr=rxpwr)
+                    time.sleep(0.5)
                     # while 1:
                     #     state_res = self.csp.get_ber_search_meas_state()
                     #     if state_res == 'RDY':
@@ -6569,6 +6744,7 @@ class bt_signaling(object):
                 self.csp.RF_Frequency_Settings_rx(mode='DTM', ch_tx=chan)
                 for rxpwr in range(rx_pwr_range[1],rx_pwr_range[0],-1):
                     self.csp.config_rx_level(rxpwr=rxpwr)
+                    time.sleep(0.5)
                     logdebug("rxpwr:{}".format(rxpwr))
                     per_list = []
                     for loop in range(5):
@@ -6578,7 +6754,7 @@ class bt_signaling(object):
                         per_list.append(per)
 
                     per = max(per_list)
-                    if per < 30.8:
+                    if per > 30.8:
                         break
                 fw1.write_data([rate,chan,rxpwr,per])
 

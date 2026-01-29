@@ -1647,7 +1647,7 @@ class combined_signal_path(cmw_bt):
 		if res.find('PASS') != -1:
 			logdebug('LE comport connect success')
 		else:
-			raise StandardError("LE comport connect fail")
+			logerror("LE comport connect fail")
 
 	@log()
 	def le_reset_eut(self):
@@ -2700,7 +2700,7 @@ class combined_signal_path(cmw_bt):
 			return False
 
 	@log()
-	def get_acp_res(self, cmd_type='READ'):
+	def get_acp_res(self, cmd_type='READ', mode=''):
 		'''
 		Returns the "Spectrum ACP" results
 		The number to the left of each result parameter is provided for easy identification of the parameter position within the result array.
@@ -2731,15 +2731,18 @@ class combined_signal_path(cmw_bt):
 			logerror('cmd_type is wrong,must be in (FETCh, READ, CALCulate)')
 			return False
 		for k in range(4):
-			if self.mode == 'EDR':
-				res = self.device.ask('%s:BLUetooth:MEAS:MEValuation:TRACe:SGACp?' % cmd_type, delay=10)
-			elif self.mode == 'BR':
-				res1 = self.device.ask('%s:BLUetooth:MEAS:MEValuation:SACP:BRATe?' % cmd_type)
-				res = self.device.ask('%s:BLUetooth:MEAS:MEValuation:TRACe:SACP?' % cmd_type, delay=15)
-			else:
-				res = self.device.ask('%s:BLUetooth:MEAS:MEValuation:TRACe:SACP?' % cmd_type, delay=15)
+			if mode == 'LE1M':
+				res = self.device.ask('%s:BLUetooth:MEAS:MEValuation:SACP:LENergy:LE1M?' % cmd_type)
+				res1 = self.device.ask('%s:BLUetooth:MEAS:MEValuation:TRACe:SACP?' % cmd_type, delay=15)
+			elif mode == 'LE2M':
+				res = self.device.ask('%s:BLUetooth:MEAS:MEValuation:SACP:LENergy:LE2M?' % cmd_type)
+				res1 = self.device.ask('%s:BLUetooth:MEAS:MEValuation:TRACe:SACP?' % cmd_type, delay=15)
+			elif mode == 'BR':
+				res = self.device.ask('%s:BLUetooth:MEAS:MEValuation:SACP:BRATe?' % cmd_type)
+				res1 = self.device.ask('%s:BLUetooth:MEAS:MEValuation:TRACe:SACP?' % cmd_type, delay=15)
 
 			res = res.replace('\n','').split(',')
+			res1 = res1.replace('\n', '').split(',')
 			for i in range(len(res)):
 				if res[i] == 'NCAP' or res[i] == 'NAV' :
 					res[i] = '-999999'
@@ -2752,7 +2755,7 @@ class combined_signal_path(cmw_bt):
 			# time.sleep(5)
 		#self.wait()
 		# self.device.write('*CLS')
-		return res
+		return [res,res1]
 				# return self.error_code(eval(res[0]))
 	@log()
 	def get_acp_res_edr(self, cmd_type='READ'):
